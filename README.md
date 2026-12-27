@@ -6,7 +6,7 @@
 
 [![Shell: Bash](https://img.shields.io/badge/shell-Bash-0A0E14?style=flat-square&logo=gnubash&logoColor=2EE6C5)](https://www.gnu.org/software/bash/)
 [![Powered by Wget](https://img.shields.io/badge/powered%20by-GNU%20Wget-0A0E14?style=flat-square&labelColor=0A0E14&color=2EE6C5)](https://www.gnu.org/software/wget/)
-[![Platform: Linux and macOS](https://img.shields.io/badge/platform-Linux%20%26%20macOS-0A0E14?style=flat-square&logo=linux&logoColor=2EE6C5)](https://www.kernel.org/)
+[![Platform: Linux, macOS, and Windows](https://img.shields.io/badge/platform-Linux%20%26%20macOS%20%26%20Windows-0A0E14?style=flat-square&logo=linux&logoColor=2EE6C5)](https://www.kernel.org/)
 
 **Mirror a website locally. Explore it offline.**
 
@@ -18,7 +18,7 @@
 
 ## ◈ What is ar0xmirror?
 
-`ar0xmirror` is a Bash terminal tool for mirroring websites with GNU Wget. It checks a target before downloading, resolves redirects, builds the Wget command from your settings, and reports what was saved.
+`ar0xmirror` is a Bash terminal tool for mirroring websites with GNU Wget. It checks a target before downloading, resolves redirects, builds the Wget command from your settings, and reports what was saved. A native PowerShell version for Windows is included in [`window/`](window/README.md).
 
 Choose between a full-site mirror and a single page with its required assets. Wget handles the actual downloads; ar0xmirror handles the workflow, progress, logs, and report.
 
@@ -33,7 +33,7 @@ Choose between a full-site mirror and a single page with its required assets. Wg
 - **Completion report** — view file-type counts, broken links, elapsed time, disk usage, and file-count verification.
 - **Local preview** — open the mirror or serve it on `127.0.0.1` from a temporary local HTTP server.
 - **Saved workspace** — keep settings, mirror history, and per-run logs under `~/.config/ar0xmirror/`.
-- **Flexible execution** — interactive terminal UI, plain-text output for pipes and CI, and Linux/macOS support.
+- **Flexible execution** — interactive terminal UI, plain-text output for pipes and CI, Linux/macOS support, and a native Windows PowerShell version in `window/`.
 
 <img src="./assets/divider.svg" alt="" width="880">
 
@@ -46,6 +46,7 @@ Choose between a full-site mirror and a single page with its required assets. Wg
 - Standard command-line utilities (`awk`, `find`, `du`, and others)
 - `curl` is optional; Wget is used for the site check when `curl` is unavailable
 - Python 3 is optional and used for the local preview server
+- Windows 10/11 users can use the native PowerShell version in [`window/`](window/README.md); it requires PowerShell and GNU Wget, not Bash or WSL
 
 ### Download and run
 
@@ -73,6 +74,25 @@ chmod +x ar0xmirror
 ./ar0xmirror
 ```
 
+### Windows (PowerShell)
+
+The Windows version is in [`window/`](window/README.md). It uses GNU Wget and
+PowerShell directly, so Bash and WSL are not required.
+
+```bat
+window\ar0xmirror.cmd --help
+window\ar0xmirror.cmd example.com --yes
+```
+
+Or run the script with PowerShell 7:
+
+```powershell
+pwsh -NoProfile -File .\window\ar0xmirror.ps1 example.com --yes
+```
+
+See the [Windows requirements and complete usage guide](window/README.md) for
+prerequisites, every option, interactive keys, Windows paths, and troubleshooting.
+
 ### Install requirements
 
 Debian / Ubuntu:
@@ -91,6 +111,10 @@ brew install bash wget
 <img src="./assets/divider.svg" alt="" width="880">
 
 ## ⌘ Usage
+
+For Windows, use [`window/ar0xmirror.cmd`](window/ar0xmirror.cmd) or the
+[PowerShell usage guide](window/README.md); the commands and options are listed
+there in full.
 
 ### Interactive mode
 
