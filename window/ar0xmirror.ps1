@@ -56,10 +56,10 @@ function Write-ErrorLine {
 }
 
 function Get-HomeDirectory {
-  $home = $env:USERPROFILE
-  if ([string]::IsNullOrWhiteSpace($home)) { $home = $env:HOME }
-  if ([string]::IsNullOrWhiteSpace($home)) { $home = [Environment]::CurrentDirectory }
-  return $home
+  $homePath = $env:USERPROFILE
+  if ([string]::IsNullOrWhiteSpace($homePath)) { $homePath = $env:HOME }
+  if ([string]::IsNullOrWhiteSpace($homePath)) { $homePath = [Environment]::CurrentDirectory }
+  return $homePath
 }
 
 $script:HomeDirectory = Get-HomeDirectory
