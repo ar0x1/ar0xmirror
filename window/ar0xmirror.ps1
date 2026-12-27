@@ -305,7 +305,7 @@ function Invoke-SitePreflight {
     [string]$UserAgent = ''
   )
 
-  $probe = Invoke-HttpProbe -Url $Target.Url -UserAgent $UserAgent
+  $probe = Invoke-HttpProbe -Url ($Target.Url) -UserAgent $UserAgent
   if ($probe.Code -eq 0 -and -not $Target.SchemeGiven -and $Target.Scheme -eq 'https') {
     $httpUrl = 'http://' + $Target.Authority + $Target.Path
     $httpProbe = Invoke-HttpProbe -Url $httpUrl -UserAgent $UserAgent
@@ -323,7 +323,7 @@ function Invoke-SitePreflight {
 
   if (-not [string]::IsNullOrWhiteSpace($probe.FinalUrl) -and $probe.FinalUrl -ne $Target.Url) {
     try {
-      $finalTarget = ConvertTo-Target $probe.FinalUrl
+      $finalTarget = ConvertTo-Target -TargetText ($probe.FinalUrl)
       $Target.Scheme = $finalTarget.Scheme
       $Target.HostName = $finalTarget.HostName
       $Target.Authority = $finalTarget.Authority
@@ -490,31 +490,48 @@ function Parse-Cli {
       $inlineValue = $argument.Substring($equals + 1)
     }
 
+    # Accept both dash forms so forwarded long options are not mistaken for
+    # additional Wget flags after the target.
     $canonical = switch -CaseSensitive ($optionName) {
       '-h'              { 'help'; break }
       '--help'          { 'help'; break }
+      '-help'           { 'help'; break }
       '-v'              { 'version'; break }
       '--version'       { 'version'; break }
+      '-version'        { 'version'; break }
       '--history'       { 'history'; break }
+      '-history'        { 'history'; break }
       '-y'              { 'yes'; break }
       '--yes'           { 'yes'; break }
+      '-yes'            { 'yes'; break }
       '--plain'         { 'plain'; break }
+      '-plain'          { 'plain'; break }
       '--no-color'      { 'no-color'; break }
+      '-no-color'       { 'no-color'; break }
       '--page'          { 'page'; break }
+      '-page'           { 'page'; break }
       '--single'        { 'page'; break }
+      '-single'         { 'page'; break }
       '--ignore-robots' { 'ignore-robots'; break }
+      '-ignore-robots'  { 'ignore-robots'; break }
       '-o'              { 'out'; break }
       '--out'           { 'out'; break }
+      '-out'            { 'out'; break }
       '-d'              { 'depth'; break }
       '--depth'         { 'depth'; break }
+      '-depth'          { 'depth'; break }
       '-w'              { 'wait'; break }
       '--wait'          { 'wait'; break }
+      '-wait'           { 'wait'; break }
       '-r'              { 'limit'; break }
       '--limit'         { 'limit'; break }
+      '-limit'          { 'limit'; break }
       '-u'              { 'agent'; break }
       '--agent'         { 'agent'; break }
+      '-agent'          { 'agent'; break }
       '-D'              { 'domains'; break }
       '--domains'       { 'domains'; break }
+      '-domains'        { 'domains'; break }
       default           { $null }
     }
 
@@ -769,17 +786,34 @@ function Write-LogHeader {
 
 function Invoke-Wget {
   param([string[]]$Arguments, [string]$LogPath)
+  $previousErrorActionPreference = $ErrorActionPreference
   try {
-    if ($script:PlainMode) {
-      & $script:WgetPath @Arguments 2>&1 | Tee-Object -FilePath $LogPath -Append
-    } else {
-      & $script:WgetPath @Arguments 2>&1 | Tee-Object -FilePath $LogPath -Append | Out-Host
+    if (-not (Test-Path -LiteralPath $script:WgetPath -PathType Leaf)) {
+      throw 'Wget executable was not found.'
     }
-    $script:WgetExitCode = $LASTEXITCODE
-    if ($null -eq $script:WgetExitCode) { $script:WgetExitCode = 1 }
+    # Windows PowerShell 5.1 can turn redirected native stderr into a
+    # terminating error when ErrorActionPreference is Stop. Wget also uses
+    # stderr for ordinary progress, so scope Continue to this invocation.
+    $ErrorActionPreference = 'Continue'
+    $PSNativeCommandUseErrorActionPreference = $false
+    if ($script:PlainMode) {
+      & $script:WgetPath @Arguments 2>&1 |
+        ForEach-Object { [string]$_ } |
+        Tee-Object -FilePath $LogPath -Append -ErrorAction Stop
+    } else {
+      & $script:WgetPath @Arguments 2>&1 |
+        ForEach-Object { [string]$_ } |
+        Tee-Object -FilePath $LogPath -Append -ErrorAction Stop |
+        Out-Host
+    }
+    $exitCode = $LASTEXITCODE
+    if ($null -eq $exitCode) { throw 'Wget did not return an exit code.' }
+    $script:WgetExitCode = [int]$exitCode
   } catch {
     Write-ErrorLine "ar0xmirror: could not run Wget: $($_.Exception.Message)"
     $script:WgetExitCode = 1
+  } finally {
+    $ErrorActionPreference = $previousErrorActionPreference
   }
 }
 
@@ -849,8 +883,8 @@ function Format-Bytes {
 }
 
 function Format-Duration {
-  param([double]$Seconds)
-  $total = [int]$Seconds
+  param([TimeSpan]$Elapsed)
+  $total = [int]$Elapsed.TotalSeconds
   if ($total -ge 3600) {
     return ('{0}:{1:D2}:{2:D2}' -f [int]($total / 3600), [int](($total % 3600) / 60), $total % 60)
   }
@@ -871,7 +905,7 @@ function Add-History {
 }
 
 function Write-MirrorReport {
-  param($Target, $Report, [double]$Elapsed, [int]$WgetExitCode, [string]$Destination)
+  param($Target, $Report, [TimeSpan]$Elapsed, [int]$WgetExitCode, [string]$Destination)
   $script:LastReportSuccess = ($WgetExitCode -eq 0 -or ($WgetExitCode -eq 8 -and $Report.Files -gt 0))
   $success = $script:LastReportSuccess
   if ($WgetExitCode -eq 130) {
@@ -884,7 +918,7 @@ function Write-MirrorReport {
   Write-Line "  site    $($Target.Authority)"
   Write-Line "  files   $($Report.Files) ($($Report.Pages) pages)"
   Write-Line "  size    $(Format-Bytes $Report.Bytes)"
-  Write-Line "  time    $(Format-Duration $Elapsed)"
+  Write-Line "  time    $(Format-Duration -Elapsed $Elapsed)"
   Write-Line "  saved   $script:TargetPath"
   if ($Report.BrokenCount -gt 0 -and $success) {
     Write-Line "  broken  $($Report.BrokenCount) link(s)" 'Yellow'
@@ -918,7 +952,11 @@ function Invoke-Mirror {
   Invoke-Wget $script:WgetArguments $script:LogPath
   $stopwatch.Stop()
   $report = Get-FileReport $script:TargetPath $script:LogPath
-  Write-MirrorReport $Target $report $stopwatch.Elapsed.TotalSeconds $script:WgetExitCode $script:DestinationAbsolute
+  # Keep the TimeSpan intact. Positional argument-mode parsing can split
+  # $stopwatch.Elapsed.TotalSeconds and bind its text (for example 00:01)
+  # to an integer parameter instead of passing numeric seconds.
+  $elapsed = $stopwatch.Elapsed
+  Write-MirrorReport -Target $Target -Report $report -Elapsed $elapsed -WgetExitCode $script:WgetExitCode -Destination $script:DestinationAbsolute
   $success = $script:LastReportSuccess
   $script:LastMirror = @{
     Target = $Target
@@ -993,7 +1031,7 @@ function Show-InteractiveSettings {
         $value = Read-Host 'Destination folder'
         if (-not [string]::IsNullOrWhiteSpace($value)) {
           try { $script:Settings.Destination = Expand-Destination $value; $dirty = $true }
-          catch { Write-Line $_.Exception.Message 'Red' }
+          catch { Write-Line -Text ($_.Exception.Message) -Color 'Red' }
         }
         continue
       }
@@ -1041,7 +1079,7 @@ function Show-InteractiveSettings {
       'x' {
         $value = Read-Host 'Extra Wget flags (empty = none)'
         try { $script:Settings.ExtraArgs = @(ConvertFrom-ExtraString $value); $dirty = $true }
-        catch { Write-Line $_.Exception.Message 'Red' }
+        catch { Write-Line -Text ($_.Exception.Message) -Color 'Red' }
         continue
       }
       default { Write-Line 'Unknown setting.' 'Yellow' }
@@ -1225,11 +1263,11 @@ function Invoke-Ar0xMirror {
     Write-Line "check   $($target.Site)"
     $agent = Resolve-UserAgent $script:Settings.Agent
     if ([string]::IsNullOrWhiteSpace($agent)) { $agent = "Wget/$script:Version" }
-    $preflight = Invoke-SitePreflight $target $agent
+    $preflight = Invoke-SitePreflight -Target $target -UserAgent $agent
     $target = $preflight.Target
-    Write-ProbeResult $preflight.Probe $target
+    Write-ProbeResult -Probe ($preflight.Probe) -Target $target
     if ($preflight.Fatal) { $script:MainExitCode = 1; return }
-    Invoke-Mirror $target
+    Invoke-Mirror -Target $target
     $script:MainExitCode = $script:MirrorExitCode
     return
   }
@@ -1244,9 +1282,9 @@ function Invoke-Ar0xMirror {
     Write-Line "Checking $($target.Url) ..." 'DarkGray'
     $agent = Resolve-UserAgent $script:Settings.Agent
     if ([string]::IsNullOrWhiteSpace($agent)) { $agent = 'Wget' }
-    $preflight = Invoke-SitePreflight $target $agent
+    $preflight = Invoke-SitePreflight -Target $target -UserAgent $agent
     $target = $preflight.Target
-    Write-ProbeResult $preflight.Probe $target
+    Write-ProbeResult -Probe ($preflight.Probe) -Target $target
     if ($preflight.Fatal) {
       if ($cli.Auto) { $script:MainExitCode = 1; return }
       $answer = Read-Host 'No response. Try anyway? [y/N]'
@@ -1259,7 +1297,7 @@ function Invoke-Ar0xMirror {
       if ($action -eq 'quit') { $script:MainExitCode = 0; return }
     }
 
-    Invoke-Mirror $target
+    Invoke-Mirror -Target $target
     $runCode = $script:MirrorExitCode
     if ($cli.Auto) { $script:MainExitCode = $runCode; return }
     if ($null -eq $script:LastMirror) { $script:MainExitCode = $runCode; return }
